@@ -45,6 +45,10 @@ class RulesTest(unittest.TestCase):
         found = analyze([Packet(1, 6_000_000, "TCP", "10.0.0.1", "8.8.8.8", 1, 443, "A")]).findings
         self.assertEqual(found[0].title, "Large upload")
 
+    def test_ports_spread_over_a_day_are_not_a_scan(self):  # found in the December 2026 audit
+        packets = [Packet(i * 4000.0, 60, "TCP", "10.0.0.9", "10.0.0.2", 5000, 8000 + i, "S") for i in range(20)]
+        self.assertEqual(analyze(packets).findings, [])
+
     def test_empty_capture(self):
         self.assertEqual(analyze([]).duration, 0)
 

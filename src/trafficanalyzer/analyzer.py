@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 import ipaddress
-from collections import Counter, defaultdict
+from collections import Counter, OrderedDict, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from .pcap import Packet
 
+SCAN_WINDOW = 60  # seconds in which the attempts must happen
 SCAN_PORTS = 15  # connection attempts to this many ports on one host
 SWEEP_HOSTS = 15  # connection attempts to this many hosts on one port
 LONG_LABEL = 40  # DNS labels this long are unusual
@@ -57,10 +58,25 @@ def is_private(address: str) -> bool:
     return ipaddress.ip_address(address).is_private
 
 
+class RecentValues:
+    """Counts different values seen within SCAN_WINDOW and remembers the highest count."""
+
+    def __init__(self) -> None:
+        self._last_seen: OrderedDict[int | str, float] = OrderedDict()
+        self.most = 0
+
+    def add(self, value: int | str, time: float) -> None:
+        self._last_seen[value] = time
+        self._last_seen.move_to_end(value)
+        while time - next(iter(self._last_seen.values())) > SCAN_WINDOW:
+            self._last_seen.popitem(last=False)
+        self.most = max(self.most, len(self._last_seen))
+
+
 def analyze(packets: Iterable[Packet]) -> Summary:
     summary = Summary()
-    ports: defaultdict[tuple[str, str], set[int]] = defaultdict(set)
-    hosts: defaultdict[tuple[str, int], set[str]] = defaultdict(set)
+    ports: defaultdict[tuple[str, str], RecentValues] = defaultdict(RecentValues)
+    hosts: defaultdict[tuple[str, int], RecentValues] = defaultdict(RecentValues)
     macs: defaultdict[str, set[str]] = defaultdict(set)
     long_names: defaultdict[str, set[str]] = defaultdict(set)
     uploads: Counter[tuple[str, str]] = Counter()
@@ -78,8 +94,8 @@ def analyze(packets: Iterable[Packet]) -> Summary:
         if p.proto == "TCP" and p.dport is not None:
             if "S" in p.flags and "A" not in p.flags:
                 summary.services[f"tcp/{p.dport}"] += 1
-                ports[p.src, p.dst].add(p.dport)
-                hosts[p.src, p.dport].add(p.dst)
+                ports[p.src, p.dst].add(p.dport, p.time)
+                hosts[p.src, p.dport].add(p.dst, p.time)
             if p.dport in CLEARTEXT and _has_login(p.payload):
                 logins.add((p.src, p.dst, CLEARTEXT[p.dport]))
         if p.proto == "UDP" and p.dport == 53 and (name := dns_name(p.payload)):
@@ -99,11 +115,11 @@ def analyze(packets: Iterable[Packet]) -> Summary:
         if len(names) >= TUNNEL_QUERIES:
             add(Finding("high", "Possible DNS tunnelling", f"{src} asked for {len(names)} unusually long names"))
     for (src, dst), found in ports.items():
-        if len(found) >= SCAN_PORTS:
-            add(Finding("medium", "Port scan", f"{src} tried {len(found)} ports on {dst}"))
+        if found.most >= SCAN_PORTS:
+            add(Finding("medium", "Port scan", f"{src} tried {found.most} ports on {dst} within {SCAN_WINDOW}s"))
     for (src, port), found_hosts in hosts.items():
-        if len(found_hosts) >= SWEEP_HOSTS:
-            add(Finding("medium", "Network sweep", f"{src} tried port {port} on {len(found_hosts)} hosts"))
+        if found_hosts.most >= SWEEP_HOSTS:
+            add(Finding("medium", "Network sweep", f"{src} tried port {port} on {found_hosts.most} hosts within {SCAN_WINDOW}s"))
     for (src, dst), size in uploads.items():
         if size >= UPLOAD_BYTES:
             add(Finding("medium", "Large upload", f"{src} sent {size / 1e6:.1f} MB to {dst}"))

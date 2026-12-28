@@ -64,8 +64,8 @@ Wireshark saves PCAPNG by default. Choose **File > Save As > Wireshark/tcpdump -
 
 | Finding | Rule |
 |---|---|
-| Port scan | Connection attempts to 15 or more ports on one host |
-| Network sweep | One port tried on 15 or more hosts |
+| Port scan | Connection attempts to 15 or more ports on one host within 60 seconds |
+| Network sweep | One port tried on 15 or more hosts within 60 seconds |
 | Login sent without encryption | `PASS` command or HTTP Basic login on a clear text port |
 | Possible ARP spoofing | One IP address claimed by two hardware addresses |
 | Possible DNS tunnelling | 5 or more different names with a part of 40 or more characters |
@@ -108,7 +108,7 @@ Findings: 4
   [HIGH] Login sent without encryption: 10.0.0.12 sent FTP credentials to 10.0.0.2
   [HIGH] Possible ARP spoofing: 10.0.0.1 was claimed by 02:00:0a:00:00:01, 02:00:0a:00:00:42
   [HIGH] Possible DNS tunnelling: 10.0.0.13 asked for 8 unusually long names
-  [MEDIUM] Port scan: 10.0.0.66 tried 40 ports on 10.0.0.2
+  [MEDIUM] Port scan: 10.0.0.66 tried 40 ports on 10.0.0.2 within 60s
 ```
 
 ## Security considerations
@@ -122,6 +122,7 @@ Findings: 4
 - PCAPNG files must be converted first
 - TCP streams are not reassembled, so a login split across packets can be missed
 - IPv6 extension headers are not followed
+- A scan slower than 15 ports per minute is missed
 - The limits are fixed and tuned on made-up data
 - ARP and DNS findings can have harmless causes, such as replaced hardware or content networks
 
@@ -135,6 +136,10 @@ Findings: 4
 ```
 python -m unittest discover tests
 ```
+
+## Interview preparation
+
+A beginner-friendly explanation of the code is in [INTERVIEW_PREPARATION.md](INTERVIEW_PREPARATION.md).
 
 ## Ethical and legal notice
 
