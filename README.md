@@ -137,10 +137,6 @@ Findings: 4
 python -m unittest discover tests
 ```
 
-## Interview preparation
-
-A beginner-friendly explanation of the code is in [INTERVIEW_PREPARATION.md](INTERVIEW_PREPARATION.md).
-
 ## Ethical and legal notice
 
 For education, defense and authorized testing only. Use it only on systems, networks and data that
